@@ -1,0 +1,10 @@
+build/
+__pycache__/
+.pytest_cache/
+graphify-out/
+AVANZAMENTO.md
+*.keystore
+*.jks
+token
+signing-password
+docs/LIBRETTO.html
