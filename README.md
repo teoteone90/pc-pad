@@ -11,7 +11,9 @@ Trasforma un tablet Android (provato su Lenovo TB-X306X) in un **pad di controll
 Istruzioni per l'uso: [docs/LIBRETTO.md](docs/LIBRETTO.md) (PDF: [docs/LIBRETTO.pdf](docs/LIBRETTO.pdf)).
 
 ## Installazione rapida
-Guida passo passo: **[docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md)**. In breve, con il debug USB attivo e il tablet collegato:
+Guida passo passo: **[docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md)**. Puoi anche farlo installare a un agente IA (Claude Code, Codex o altri): [prompt da copiare](docs/INSTALLAZIONE.md#via-più-facile-fallo-fare-a-un-agente-ia).
+
+In breve, con il debug USB attivo e il tablet collegato:
 ```bash
 git clone https://github.com/teoteone90/pc-pad.git ~/pc-pad
 cd ~/pc-pad && ./installa.sh

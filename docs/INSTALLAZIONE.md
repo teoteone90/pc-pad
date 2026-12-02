@@ -2,6 +2,25 @@
 
 Tempo: circa 15 minuti. Non serve saper programmare.
 
+## Via più facile: fallo fare a un agente IA
+Puoi usare **Claude Code**, **Codex CLI** o un altro agente che esegue comandi nel terminale **del tuo PC** (una chat nel browser non basta). Prima prepara il tablet (punto 1 qui sotto) e collegalo, poi apri l'agente in un terminale del desktop e incolla:
+
+```text
+Installa PC Pad sul mio PC e sul mio tablet Android collegato in USB.
+Progetto: https://github.com/teoteone90/pc-pad
+
+1. Leggi README.md, docs/INSTALLAZIONE.md, installa.sh, build.sh e server/pcpad_server.py e dimmi in breve cosa verrà installato.
+2. Controlla i requisiti: distribuzione basata su Debian, sessione X11, spazio su disco, tablet visibile con adb. Se qualcosa non va, fermati e spiegamelo.
+3. Clona il progetto in ~/pc-pad (se esiste già, aggiornalo senza cancellare nulla).
+4. Esegui ./installa.sh. Quando serve la password di sudo, una conferma o un tocco sul tablet, chiedilo a me: non chiedermi di scrivere la password in chat.
+5. Se un passo fallisce, trova la causa e proponi la correzione prima di cambiare altro sul sistema.
+6. Verifica che il servizio pcpad sia attivo e che l'app sia sul tablet, poi chiedimi di aprirla e confermare che la spia è arancione.
+
+Non pubblicare e non mostrare il token, la chiave di firma o l'APK. Rispondimi in italiano, in modo semplice.
+```
+
+Lascia attive le richieste di conferma dell'agente e leggi i comandi prima di approvarli. Se `sudo` non funziona dentro l'agente, esegui tu `./installa.sh` in un terminale normale.
+
 ## Cosa serve
 - Un PC Linux basato su Debian (Debian, Ubuntu, Mint, Kali) con sessione grafica **X11**. Provato su Kali con XFCE. Non funziona con Wayland, Windows o macOS.
 - Un tablet Android 6 o successivo (provato su Lenovo TB-X306X).
