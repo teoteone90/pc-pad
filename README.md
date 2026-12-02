@@ -28,3 +28,7 @@ python3 -m pytest tests -q               # 70 test; l'integrazione usa Xvfb (:97
 
 ## Licenze di terze parti
 Il font JetBrains Mono (in `app/assets/fonts/`) è distribuito con licenza SIL Open Font License 1.1. Il codice di PC Pad non ha ancora una licenza: aggiungine una prima di accettare contributi esterni.
+
+## Licenza
+
+Codice sotto licenza [MIT](LICENSE). I font JetBrains Mono hanno la propria licenza: vedi `app/assets/fonts/LICENSE.txt`.
