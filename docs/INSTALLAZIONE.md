@@ -23,7 +23,7 @@ Lascia attive le richieste di conferma dell'agente e leggi i comandi prima di ap
 
 ## Cosa serve
 - Un PC Linux basato su Debian (Debian, Ubuntu, Mint, Kali) con sessione grafica **X11**. Provato su Kali con XFCE. Non funziona con Wayland, Windows o macOS.
-- Un tablet Android 6 o successivo (provato su Lenovo TB-X306X).
+- Un tablet Android 11 o successivo (provato su Lenovo TB-X306X).
 - Un cavo USB **che trasporta dati** (alcuni caricano soltanto).
 - Internet e la password di amministratore del PC.
 
@@ -85,4 +85,4 @@ rm -rf ~/.config/pcpad ~/pc-pad
 ```
 
 ## Una nota di sicurezza
-Il collegamento è cifrato e il server accetta **un solo tablet**: quello abbinato col cavo. La sua chiave privata resta nel Keystore Android e l'APK non contiene segreti (solo l'impronta del certificato e gli indirizzi del PC). Il debug USB dà al PC collegato ampio controllo del tablet: autorizza solo computer tuoi. L'abbinamento è pensato per Android 11 o successivo: su versioni più vecchie un'app con accesso alla memoria potrebbe sostituire il certificato mentre lo copi.
+Il collegamento è cifrato e il server accetta **un solo tablet**: quello abbinato col cavo. La sua chiave privata resta nel Keystore Android e l'APK non contiene segreti (solo l'impronta del certificato e gli indirizzi del PC). Il debug USB dà al PC collegato ampio controllo del tablet: autorizza solo computer tuoi. L'abbinamento richiede Android 11 o successivo: sulle versioni più vecchie viene rifiutato, perché un'altra app potrebbe sostituire il certificato mentre lo copi.
