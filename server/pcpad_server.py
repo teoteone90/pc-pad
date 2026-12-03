@@ -3,15 +3,14 @@
 
 Solo libreria standard + python3-xlib. Ascolta su 127.0.0.1 (il tablet lo
 raggiunge con `adb reverse`) e, solo se esiste il file CONF_DIR/wifi, anche in
-rete locale con TLS. Nessun comando libero: ogni
+rete locale. Sempre in TLS e solo con il tablet abbinato: la sua chiave privata
+non esce dal Keystore Android. Nessun comando libero: ogni
 azione passa da `validate_action`, che accetta solo un elenco chiuso.
 """
-import hmac
 import ipaddress
 import json
 import os
 import re
-import secrets
 import shlex
 import shutil
 import ssl
@@ -22,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.1"
+VERSION = "1.2"
 PORT = int(os.environ.get("PCPAD_PORT", "6090"))
 CONF_DIR = Path(os.environ.get("PCPAD_CONF", Path.home() / ".config" / "pcpad"))
 SHOT_DIR = Path(os.environ.get("PCPAD_SHOTS", Path.home() / "Immagini" / "Pad"))
@@ -32,16 +31,6 @@ APP_DIRS = [Path("/usr/share/applications"), Path("/usr/local/share/applications
             Path.home() / ".local/share/flatpak/exports/share/applications"]
 MAX_BODY = 16384
 MAX_PADS = 60
-
-# ---------------------------------------------------------------- token
-def load_token():
-    CONF_DIR.mkdir(parents=True, exist_ok=True)
-    f = CONF_DIR / "token"
-    if not f.exists():
-        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            fh.write(secrets.token_hex(16))
-    return f.read_text().strip()
 
 # ---------------------------------------------------------------- tasti
 MODS = {"ctrl", "alt", "shift", "super"}
@@ -600,7 +589,6 @@ def save_pads(data):
 
 
 # ---------------------------------------------------------------- HTTP
-TOKEN = None
 _last_action = [0.0]
 
 
@@ -621,13 +609,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _auth(self):
-        got = self.headers.get("Authorization", "")
-        if hmac.compare_digest(got.encode(), f"Bearer {TOKEN}".encode()):
-            return True
-        self._send(401, {"error": "non autorizzato"})
-        return False
-
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_BODY:
@@ -640,8 +621,6 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("JSON non valido")
 
     def do_GET(self):
-        if not self._auth():
-            return
         try:
             path = self.path.split("?")[0]
             if path == "/api/ping":
@@ -665,8 +644,6 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"error": f"errore interno: {type(e).__name__}"})
 
     def do_PUT(self):
-        if not self._auth():
-            return
         try:
             if self.path != "/api/layout":
                 return self._send(404, {"error": "non trovato"})
@@ -679,8 +656,6 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"error": f"errore interno: {type(e).__name__}"})
 
     def do_POST(self):
-        if not self._auth():
-            return
         try:
             body = self._body()
             if self.path == "/api/input":
@@ -706,12 +681,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"error": f"errore interno: {type(e).__name__}"})
 
 
-# ---------------------------------------------------------------- Wi-Fi (TLS)
+# ---------------------------------------------------------------- TLS (cavo e Wi-Fi)
 WIFI_PORT = int(os.environ.get("PCPAD_WIFI_PORT", "6091"))
 
 
 def ensure_cert():
-    """Certificato autofirmato: l'app ne controlla l'impronta."""
+    """Certificato autofirmato del PC: l'app ne controlla l'impronta."""
+    CONF_DIR.mkdir(parents=True, exist_ok=True)
     crt, key = CONF_DIR / "wifi.crt", CONF_DIR / "wifi.key"
     if not crt.exists() or not key.exists():
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
@@ -724,10 +700,14 @@ def ensure_cert():
 class TLSServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, addr, handler, crt, key):
+    def __init__(self, addr, handler, crt, key, client):
         self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         self.ctx.load_cert_chain(crt, key)
+        # senza il certificato del tablet abbinato ogni collegamento viene rifiutato
+        self.ctx.verify_mode = ssl.CERT_REQUIRED
+        if client.exists():
+            self.ctx.load_verify_locations(cafile=str(client))
         super().__init__(addr, handler)
 
     def get_request(self):
@@ -754,21 +734,22 @@ def adb_reverse_loop():
 
 
 def main():
-    global TOKEN
-    TOKEN = load_token()
+    client = CONF_DIR / "client.pem"
     try:
-        local = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    except OSError as e:
-        sys.exit(f"bind 127.0.0.1:{PORT} non riuscito: {e}")
-    local.daemon_threads = True
+        cert = ensure_cert()
+        local = TLSServer(("127.0.0.1", PORT), Handler, *cert, client)
+    except (OSError, subprocess.CalledProcessError) as e:
+        sys.exit(f"avvio su 127.0.0.1:{PORT} non riuscito: {e}")
     where = f"127.0.0.1:{PORT}"
     if (CONF_DIR / "wifi").exists():
         try:
-            wifi = TLSServer(("0.0.0.0", WIFI_PORT), Handler, *ensure_cert())
+            wifi = TLSServer(("0.0.0.0", WIFI_PORT), Handler, *cert, client)
             threading.Thread(target=wifi.serve_forever, daemon=True).start()
-            where += f" e rete locale (TLS) porta {WIFI_PORT}"
-        except (OSError, subprocess.CalledProcessError) as e:
+            where += f" e rete locale porta {WIFI_PORT}"
+        except OSError as e:
             print(f"Wi-Fi non attivato: {e}", file=sys.stderr)
+    if not client.exists():
+        print("Nessun tablet abbinato: lancia ./abbina.sh col cavo collegato", file=sys.stderr)
     if not os.environ.get("PCPAD_NO_ADB"):
         threading.Thread(target=adb_reverse_loop, daemon=True).start()
     print(f"PC Pad {VERSION} in ascolto su {where}", flush=True)

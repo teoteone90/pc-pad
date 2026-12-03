@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.Context;
 import android.os.Bundle;
 import android.os.VibrationEffect;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import android.util.Log;
 import android.os.Vibrator;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -12,16 +16,22 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.spec.ECGenParameterSpec;
 import java.security.MessageDigest;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
 import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
@@ -33,10 +43,10 @@ import org.json.JSONObject;
 
 /** PC Pad: pagina locale in WebView + ponte verso il PC: prima USB (adb reverse), poi Wi-Fi in TLS. */
 public class MainActivity extends Activity {
-    static final String USB = "http://127.0.0.1:6090";
+    static final String USB = "https://127.0.0.1:6090";
+    static final String ALIAS = "pcpad";
     private volatile String via = "";
     private WebView web;
-    private String token = "";
     private final List<String> wifiHosts = new ArrayList<>();
     private String pin = "";
     private SSLSocketFactory tls;
@@ -49,9 +59,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-        try (InputStream in = getAssets().open("token.txt")) { token = new String(readAll(in), StandardCharsets.UTF_8).trim(); }
-        catch (Exception e) { token = ""; }
-        loadWifi();
+        setupTls();
         web = new WebView(this);
         web.setBackgroundColor(0xffcfcec8);
         WebSettings s = web.getSettings();
@@ -75,14 +83,39 @@ public class MainActivity extends Activity {
         hideBars();
     }
 
-    /** wifi.txt: prima riga impronta SHA-256 del certificato del PC, poi gli indirizzi. */
-    private void loadWifi() {
-        try (InputStream in = getAssets().open("wifi.txt")) {
+    /** Chiave del tablet: nasce nel Keystore e non è esportabile; il PC riceve solo il certificato. */
+    private KeyStore clientKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if (!ks.containsAlias(ALIAS)) {
+            KeyPairGenerator g = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
+            g.initialize(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+                    .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256,
+                            KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                    .build());
+            g.generateKeyPair();
+        }
+        // certificato (pubblico) da copiare sul PC con abbina.sh
+        String pem = "-----BEGIN CERTIFICATE-----\n"
+                + Base64.encodeToString(ks.getCertificate(ALIAS).getEncoded(), Base64.DEFAULT)
+                + "-----END CERTIFICATE-----\n";
+        try (OutputStream out = new FileOutputStream(new File(getExternalFilesDir(null), "client.pem"))) {
+            out.write(pem.getBytes(StandardCharsets.US_ASCII));
+        }
+        return ks;
+    }
+
+    /** pc.txt: prima riga impronta SHA-256 del certificato del PC, poi gli indirizzi Wi-Fi. */
+    private void setupTls() {
+        try (InputStream in = getAssets().open("pc.txt")) {
             String[] lines = new String(readAll(in), StandardCharsets.UTF_8).trim().split("\\s+");
             pin = lines[0].toLowerCase();
             for (int i = 1; i < lines.length; i++) wifiHosts.add(lines[i]);
             SSLContext ctx = SSLContext.getInstance("TLS");
-            ctx.init(null, new TrustManager[]{ new X509TrustManager() {
+            KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            keys.init(clientKey(), null);
+            ctx.init(keys.getKeyManagers(), new TrustManager[]{ new X509TrustManager() {
                 public void checkClientTrusted(X509Certificate[] c, String a) throws CertificateException { throw new CertificateException(); }
                 public void checkServerTrusted(X509Certificate[] c, String a) throws CertificateException {
                     try {
@@ -94,16 +127,16 @@ public class MainActivity extends Activity {
                 public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
             } }, null);
             tls = ctx.getSocketFactory();
-        } catch (Exception e) { wifiHosts.clear(); }
+        } catch (Exception e) { tls = null; Log.e("PCPad", "TLS non disponibile", e); }
     }
 
     private HttpURLConnection open(String base, String path) throws java.io.IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
-        if (c instanceof HttpsURLConnection) {
-            ((HttpsURLConnection) c).setSSLSocketFactory(tls);
-            // il nome non conta: vale solo il certificato con l'impronta attesa
-            ((HttpsURLConnection) c).setHostnameVerifier((h, s) -> true);
-        }
+        // mai ripiegare sulle impostazioni di sistema: senza il nostro TLS non si parla
+        if (tls == null) throw new java.io.IOException("TLS non disponibile");
+        ((HttpsURLConnection) c).setSSLSocketFactory(tls);
+        // il nome non conta: vale solo il certificato con l'impronta attesa
+        ((HttpsURLConnection) c).setHostnameVerifier((h, s) -> true);
         return c;
     }
 
@@ -135,7 +168,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public String via() { return via; }
 
-        @JavascriptInterface public String version() { return "1.1"; }
+        @JavascriptInterface public String version() { return "1.2"; }
 
         @JavascriptInterface public void request(final int id, final String method, final String path, final String body) {
             Runnable r = () -> {
@@ -152,7 +185,6 @@ public class MainActivity extends Activity {
                         c.setConnectTimeout(1500);
                         c.setReadTimeout(8000);
                         c.setRequestMethod(method);
-                        c.setRequestProperty("Authorization", "Bearer " + token);
                         boolean hasBody = body != null && !body.isEmpty();
                         byte[] data = hasBody ? body.getBytes(StandardCharsets.UTF_8) : null;
                         if (hasBody) {
@@ -161,8 +193,8 @@ public class MainActivity extends Activity {
                             c.setFixedLengthStreamingMode(data.length);
                         }
                         c.connect();
-                        // via USB senza cavo la connessione cade solo alla prima lettura: si passa al Wi-Fi
-                        sent = !base.equals(USB);
+                        // l'handshake è riuscito: dall'altra parte c'è il PC giusto
+                        sent = true;
                         if (hasBody) try (OutputStream os = c.getOutputStream()) { os.write(data); }
                         code = c.getResponseCode();
                         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();

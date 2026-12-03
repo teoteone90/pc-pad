@@ -31,8 +31,8 @@ sed -e "s|%h/Progetti-locali/pc-pad|$DIR|" -e "s|DISPLAY=:0.0|DISPLAY=$DISPLAY|"
 systemctl --user daemon-reload
 systemctl --user enable pcpad
 systemctl --user restart pcpad
-for _ in $(seq 20); do [ -f "$CONF/token" ] && break; sleep 0.5; done
-[ -f "$CONF/token" ] || errore "il server non parte: guarda 'journalctl --user -u pcpad'"
+for _ in $(seq 20); do [ -f "$CONF/wifi.crt" ] && break; sleep 0.5; done
+[ -f "$CONF/wifi.crt" ] || errore "il server non parte: guarda 'journalctl --user -u pcpad'"
 
 passo "4/4 App sul tablet"
 ./build.sh
@@ -42,4 +42,5 @@ until adb devices | grep -qw device$; do
 done
 [ "$(adb devices | grep -cw 'device$')" -eq 1 ] || errore "più dispositivi collegati: lascia solo il tablet"
 adb install -r build/PCPad.apk
+./abbina.sh
 printf '\nFatto! Apri "PC Pad" sul tablet.\n'

@@ -16,7 +16,7 @@ Progetto: https://github.com/teoteone90/pc-pad
 5. Se un passo fallisce, trova la causa e proponi la correzione prima di cambiare altro sul sistema.
 6. Verifica che il servizio pcpad sia attivo e che l'app sia sul tablet, poi chiedimi di aprirla e confermare che la spia è arancione.
 
-Non pubblicare e non mostrare il token, la chiave di firma o l'APK. Rispondimi in italiano, in modo semplice.
+Non pubblicare e non mostrare le chiavi (di firma e del PC) o l'APK. Rispondimi in italiano, in modo semplice.
 ```
 
 Lascia attive le richieste di conferma dell'agente e leggi i comandi prima di approvarli. Se `sudo` non funziona dentro l'agente, esegui tu `./installa.sh` in un terminale normale.
@@ -52,7 +52,7 @@ cd ~/pc-pad
 
 (Con lo ZIP la cartella si chiama `pc-pad-main`.)
 
-Lo script chiede la password del PC, fa scaricare gli strumenti Android (rispondi `y` alle licenze), avvia il server, crea l'app e la installa sul tablet.
+Lo script chiede la password del PC, fa scaricare gli strumenti Android (rispondi `y` alle licenze), avvia il server, crea l'app, la installa sul tablet e **abbina** il tablet al PC (tienilo sbloccato).
 
 ## 4. Usa il pad
 Apri **PC Pad** sul tablet. La spia in alto a sinistra arancione vuol dire collegato. Il server riparte da solo a ogni accesso. Le funzioni sono spiegate nel [libretto](LIBRETTO.md).
@@ -60,11 +60,9 @@ Apri **PC Pad** sul tablet. La spia in alto a sinistra arancione vuol dire colle
 ## Uso senza cavo (Wi-Fi)
 Facoltativo. Tablet e PC devono stare sulla stessa rete di casa.
 ```bash
-touch ~/.config/pcpad/wifi
-systemctl --user restart pcpad
-./build.sh && adb install -r build/PCPad.apk   # con il cavo, una volta sola
+./wifi.sh acceso     # ./wifi.sh spento per chiuderlo
 ```
-Poi stacca il cavo: l'app passa da sola al Wi-Fi (in alto compare «Wi-Fi»). Il collegamento è cifrato e l'app accetta solo il certificato del tuo PC. Il server apre la porta 6091 agli indirizzi di rete locale. Dai al PC un IP fisso: se cambia, ricompila l'app. Per scegliere gli indirizzi scrivili nel file `~/.config/pcpad/wifi`, uno per riga. Per spegnere: cancella il file e riavvia il servizio.
+Poi stacca il cavo: l'app passa da sola al Wi-Fi. Il server apre la porta 6091 agli indirizzi di rete locale, ma risponde solo al tablet abbinato. Dai al PC un IP fisso: se cambia, rilancia `./installa.sh`. Per scegliere gli indirizzi scrivili nel file `~/.config/pcpad/wifi`, uno per riga, e rilancia `./installa.sh`.
 
 ## Se qualcosa non va
 | Problema | Soluzione |
@@ -72,6 +70,7 @@ Poi stacca il cavo: l'app passa da sola al Wi-Fi (in alto compare «Wi-Fi»). Il
 | Lo script continua a chiedere il tablet | Cambia cavo o porta; sblocca il tablet; `adb devices` deve mostrare `device`, non `unauthorized` |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Sul tablet c'è un PC Pad firmato altrove: disinstallalo e rilancia lo script |
 | «PC non raggiunto» | `systemctl --user restart pcpad`, poi `journalctl --user -u pcpad` |
+| Hai reinstallato l'app o cambiato tablet | Col cavo collegato lancia `./abbina.sh` |
 | Hai spostato la cartella | Rilancia `./installa.sh` dalla nuova posizione |
 
 ## Aggiornare
@@ -86,4 +85,4 @@ rm -rf ~/.config/pcpad ~/pc-pad
 ```
 
 ## Una nota di sicurezza
-L'app che crei contiene la chiave che comanda **il tuo** PC: non passare il file APK ad altri. Chi vuole PC Pad deve seguire questa guida sul proprio computer. Il debug USB dà al PC collegato ampio controllo del tablet: autorizza solo computer tuoi.
+Il collegamento è cifrato e il server accetta **un solo tablet**: quello abbinato col cavo. La sua chiave privata resta nel Keystore Android e l'APK non contiene segreti (solo l'impronta del certificato e gli indirizzi del PC). Il debug USB dà al PC collegato ampio controllo del tablet: autorizza solo computer tuoi. L'abbinamento è pensato per Android 11 o successivo: su versioni più vecchie un'app con accesso alla memoria potrebbe sostituire il certificato mentre lo copi.

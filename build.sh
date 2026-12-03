@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 SDK=$HOME/Android/Sdk; BT=$SDK/build-tools/36.0.0; JAR=$SDK/platforms/android-34/android.jar
 CONF=$HOME/.config/pcpad; B=build/stage
-[ -f "$CONF/token" ] || { echo "Avvia prima il server una volta (crea il token)"; exit 1; }
+[ -f "$CONF/wifi.crt" ] || { echo "Avvia prima il server una volta (crea il certificato del PC)"; exit 1; }
 if [ ! -f "$CONF/signing.keystore" ]; then
   openssl rand -hex 16 > "$CONF/signing-password"; chmod 600 "$CONF/signing-password"
   keytool -genkeypair -keystore "$CONF/signing.keystore" -storepass "$(cat $CONF/signing-password)" -keypass "$(cat $CONF/signing-password)" \
@@ -12,16 +12,15 @@ if [ ! -f "$CONF/signing.keystore" ]; then
   chmod 600 "$CONF/signing.keystore"
 fi
 rm -rf $B; mkdir -p $B/classes $B/assets
-cp -r app/assets/. $B/assets/; cp "$CONF/token" $B/assets/token.txt
-if [ -f "$CONF/wifi" ]; then
-  [ -f "$CONF/wifi.crt" ] || { echo "Riavvia il server (systemctl --user restart pcpad) per creare il certificato Wi-Fi"; exit 1; }
-  # indirizzi del PC: quelli scritti in $CONF/wifi, altrimenti gli IPv4 privati attuali
-  HOSTS=$(grep -E '^[A-Za-z0-9.-]+$' "$CONF/wifi" || ip -4 -o addr show scope global | awk '$2 !~ /^(docker|lxc|br-|veth|virbr|tun|wg|tailscale|waydroid)/ {sub(/\/.*/,"",$4); print $4}')
-  { openssl x509 -in "$CONF/wifi.crt" -outform DER | sha256sum | cut -d' ' -f1
-    for h in $HOSTS; do echo "$h:6091"; done; } > $B/assets/wifi.txt
-fi
+cp -r app/assets/. $B/assets/
+# indirizzi Wi-Fi del PC: quelli scritti in $CONF/wifi (o wifi.off), altrimenti gli IPv4 privati attuali
+HOSTS=$(cat "$CONF/wifi" "$CONF/wifi.off" 2>/dev/null | grep -E '^[A-Za-z0-9.-]+$' | sort -u || true)
+[ -n "$HOSTS" ] || HOSTS=$(ip -4 -o addr show scope global | awk '$2 !~ /^(docker|lxc|br-|veth|virbr|tun|wg|tailscale|waydroid)/ {sub(/\/.*/,"",$4); print $4}')
+# nell'APK solo dati pubblici: impronta del certificato del PC e indirizzi
+{ openssl x509 -in "$CONF/wifi.crt" -outform DER | sha256sum | cut -d' ' -f1
+  for h in $HOSTS; do echo "$h:6091"; done; } > $B/assets/pc.txt
 $BT/aapt2 compile --dir app/res -o $B/res.zip
-$BT/aapt2 link -o $B/base.apk --manifest app/AndroidManifest.xml -I $JAR -A $B/assets $B/res.zip --version-code 2 --version-name 1.1
+$BT/aapt2 link -o $B/base.apk --manifest app/AndroidManifest.xml -I $JAR -A $B/assets $B/res.zip --version-code 3 --version-name 1.2
 javac --release 8 -Xlint:-options -cp $JAR -d $B/classes $(find app/src -name '*.java')
 $BT/d8 --lib $JAR --min-api 23 --output $B $(find $B/classes -name '*.class')
 (cd $B && zip -q -j base.apk classes.dex)

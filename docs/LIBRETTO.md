@@ -114,10 +114,11 @@ Si possono creare fino a 60 pulsanti.
 
 # 5. Sicurezza: cosa può e cosa non può fare
 
-- Di norma il server ascolta **solo sul PC stesso** (`127.0.0.1`) e il tablet lo raggiunge attraverso il cavo USB. Se attivi il Wi-Fi apre anche la porta 6091 alla rete locale, cifrata (TLS). Ogni richiesta porta una chiave segreta che sta solo nell'app e in `~/.config/pcpad/token`.
+- Di norma il server ascolta **solo sul PC stesso** (`127.0.0.1`) e il tablet lo raggiunge attraverso il cavo USB. Se attivi il Wi-Fi apre anche la porta 6091 alla rete locale. Il collegamento è sempre cifrato e il PC accetta **solo il tablet abbinato**, con una chiave che non può uscire dal tablet.
 - Esegue **solo azioni di un elenco chiuso**: tasti, testo, app installate, indirizzi web, volume, finestre, blocco/spegnimento schermo, screenshot, appunti. **Non esegue comandi liberi.**
 - **Spegni, Riavvia ed Esci non esistono**, volutamente: il PC fa anche da server dei dischi per altri computer di casa.
-- Se perdi l'app o cambi tablet, rigenerare la chiave è semplice: cancella `~/.config/pcpad/token`, riavvia il servizio e ricompila l'app.
+- Se reinstalli l'app o cambi tablet, collega il cavo e lancia `./abbina.sh`: il tablet precedente non entra più.
+- Il Wi-Fi si accende e si spegne con `./wifi.sh`.
 
 # 6. Problemi frequenti
 

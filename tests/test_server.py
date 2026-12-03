@@ -1,4 +1,4 @@
-import json, os, subprocess, sys, time, urllib.request, urllib.error
+import json, os, socket, ssl, subprocess, sys, threading, time, urllib.request, urllib.error
 from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
@@ -76,6 +76,26 @@ def test_desktop_parse(tmp_path):
     assert S.parse_desktop(f) is None
 
 
+# ---------- certificati di prova
+def make_cert(d, name):
+    """Chiave EC autofirmata, come quella che il tablet crea nel suo Keystore."""
+    d.mkdir(parents=True, exist_ok=True)
+    crt, key = d / f"{name}.crt", d / f"{name}.key"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                    "-days", "2", "-subj", f"/CN={name}", "-keyout", str(key), "-out", str(crt)],
+                   check=True, capture_output=True)
+    return crt, key
+
+
+def client_ctx(server_crt, client=None):
+    ctx = ssl.create_default_context(cafile=str(server_crt))
+    ctx.check_hostname = False
+    ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    if client:
+        ctx.load_cert_chain(*client)
+    return ctx
+
+
 # ---------- integrazione: server vero su Xvfb
 @pytest.fixture(scope="module")
 def live(tmp_path_factory):
@@ -85,23 +105,24 @@ def live(tmp_path_factory):
     e = dict(os.environ, DISPLAY=":97", PCPAD_PORT="6191", PCPAD_CONF=str(d / "conf"), PCPAD_SHOTS=str(d / "shots"),
              PCPAD_NO_ADB="1")
     e.pop("XAUTHORITY", None)
+    tablet = make_cert(d / "tablet", "tablet")
+    (d / "conf").mkdir()
+    (d / "conf" / "client.pem").write_bytes(tablet[0].read_bytes())
     srv = subprocess.Popen([sys.executable, str(Path(S.__file__))], env=e)
     for _ in range(50):
         try:
-            urllib.request.urlopen("http://127.0.0.1:6191/", timeout=0.3)
-        except urllib.error.HTTPError:
+            socket.create_connection(("127.0.0.1", 6191), timeout=0.3).close()
             break
         except OSError:
             time.sleep(0.1)
-    yield {"token": (d / "conf" / "token").read_text().strip(), "d": d, "env": e}
+    yield {"ctx": client_ctx(d / "conf" / "wifi.crt", tablet), "d": d, "env": e}
     srv.terminate(); xv.terminate(); srv.wait(); xv.wait()
 
-def call(live, method, path, body=None, token=True):
-    req = urllib.request.Request("http://127.0.0.1:6191" + path, method=method,
-                                 data=None if body is None else json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {live['token']}"} if token else {})
+def call(live, method, path, body=None, ctx=None):
+    req = urllib.request.Request("https://127.0.0.1:6191" + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode())
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with urllib.request.urlopen(req, timeout=10, context=ctx or live["ctx"]) as r:
             return r.status, json.loads(r.read())
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read())
@@ -110,10 +131,16 @@ def mouse(live):
     out = subprocess.run(["xdotool", "getmouselocation"], env=live["env"], capture_output=True, text=True).stdout
     return int(out.split()[0][2:]), int(out.split()[1][2:])
 
-def test_auth_required(live):
-    assert call(live, "GET", "/api/state", token=False)[0] == 401
-    assert call(live, "POST", "/api/do", {"type": "media", "op": "stop"}, token=False)[0] == 401
-    assert call(live, "PUT", "/api/layout", {"pads": []}, token=False)[0] == 401
+def test_solo_il_tablet_abbinato(live, tmp_path):
+    crt = live["d"] / "conf" / "wifi.crt"
+    for ctx in (client_ctx(crt), client_ctx(crt, make_cert(tmp_path, "intruso"))):
+        with pytest.raises(OSError):
+            call(live, "GET", "/api/state", ctx=ctx)
+        with pytest.raises(OSError):
+            call(live, "POST", "/api/do", {"type": "media", "op": "stop"}, ctx=ctx)
+    # niente più collegamento in chiaro
+    with pytest.raises(OSError):
+        urllib.request.urlopen("http://127.0.0.1:6191/api/ping", timeout=3)
 
 def test_ping_and_state(live):
     assert call(live, "GET", "/api/ping")[1]["version"] == S.VERSION
@@ -169,23 +196,16 @@ def test_cli_solo_elenco_chiuso():
             S.validate_action({"type": "cli", "id": bad})
 
 
-def test_wifi_tls(tmp_path, monkeypatch):
-    import ssl, threading
+def test_senza_abbinamento_rifiuta_tutti(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "CONF_DIR", tmp_path)
-    monkeypatch.setattr(S, "TOKEN", "segreto")
     crt, key = S.ensure_cert()
     assert key.stat().st_mode & 0o077 == 0
-    srv = S.TLSServer(("127.0.0.1", 0), S.Handler, crt, key)
+    srv = S.TLSServer(("127.0.0.1", 0), S.Handler, crt, key, tmp_path / "client.pem")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"https://127.0.0.1:{srv.server_port}/api/ping"
-    ctx = ssl.create_default_context(cafile=str(crt))
-    ctx.check_hostname = False
     try:
-        with pytest.raises(urllib.error.HTTPError) as e:
-            urllib.request.urlopen(url, context=ctx, timeout=5)
-        assert e.value.code == 401
-        req = urllib.request.Request(url, headers={"Authorization": "Bearer segreto"})
-        assert urllib.request.urlopen(req, context=ctx, timeout=5).status == 200
+        for ctx in (client_ctx(crt), client_ctx(crt, make_cert(tmp_path / "x", "x"))):
+            with pytest.raises(OSError):
+                urllib.request.urlopen(f"https://127.0.0.1:{srv.server_port}/api/ping", context=ctx, timeout=5)
     finally:
         srv.shutdown()
         srv.server_close()

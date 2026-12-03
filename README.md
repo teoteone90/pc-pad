@@ -5,8 +5,8 @@ Trasforma un tablet Android (provato su Lenovo TB-X306X) in un **pad di controll
 ![Multimedia](docs/img/multimedia.png)
 
 - **App Android** (`app/`): WebView a schermo intero con l'interfaccia dentro l'APK e un ponte Java verso il PC. Nessuna libreria esterna, nessun permesso oltre a INTERNET e VIBRATE.
-- **Server PC** (`server/pcpad_server.py`): Python (libreria standard + `python3-xlib`), ascolta su `127.0.0.1:6090`, raggiunto dal tablet con `adb reverse` via cavo USB; il [Wi-Fi](docs/INSTALLAZIONE.md#uso-senza-cavo-wi-fi) è facoltativo (TLS, porta 6091).
-- **Sicurezza**: token casuale per ogni richiesta, azioni da elenco chiuso (nessun comando libero; si possono però aprire terminali e CLI di un elenco fisso, e scriverci come con una tastiera), URL solo http/https, app solo da `.desktop` installati. Nessuna azione di spegnimento/riavvio.
+- **Server PC** (`server/pcpad_server.py`): Python (libreria standard + `python3-xlib`), ascolta su `127.0.0.1:6090`, raggiunto dal tablet con `adb reverse` via cavo USB; il [Wi-Fi](docs/INSTALLAZIONE.md#uso-senza-cavo-wi-fi) è facoltativo (porta 6091).
+- **Sicurezza**: collegamento sempre cifrato (TLS), anche via cavo; il server accetta solo il tablet abbinato, la cui chiave privata resta nel Keystore Android. Azioni da elenco chiuso (nessun comando libero; si possono però aprire terminali e CLI di un elenco fisso, e scriverci come con una tastiera), URL solo http/https, app solo da `.desktop` installati. Nessuna azione di spegnimento/riavvio.
 
 Istruzioni per l'uso: [docs/LIBRETTO.md](docs/LIBRETTO.md) (PDF: [docs/LIBRETTO.pdf](docs/LIBRETTO.pdf)).
 
@@ -19,7 +19,9 @@ git clone https://github.com/teoteone90/pc-pad.git ~/pc-pad
 cd ~/pc-pad && ./installa.sh
 ```
 
-Il token si genera al primo avvio del server in `~/.config/pcpad/token` e `build.sh` lo copia nell'APK: ricompila l'app se lo rigeneri.
+Il tablet si abbina col cavo (`./abbina.sh`, già incluso in `installa.sh`). Il Wi-Fi si accende e spegne con `./wifi.sh`.
+
+**Aggiorni da 1.0 o 1.1?** Esegui `git pull && ./installa.sh`: le versioni precedenti usavano un token che altre app del tablet potevano leggere o intercettare. Poi puoi cancellare `~/.config/pcpad/token`.
 
 ## Test
 ```bash
