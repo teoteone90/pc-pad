@@ -57,6 +57,15 @@ Lo script chiede la password del PC, fa scaricare gli strumenti Android (rispond
 ## 4. Usa il pad
 Apri **PC Pad** sul tablet. La spia in alto a sinistra arancione vuol dire collegato. Il server riparte da solo a ogni accesso. Le funzioni sono spiegate nel [libretto](LIBRETTO.md).
 
+## Uso senza cavo (Wi-Fi)
+Facoltativo. Tablet e PC devono stare sulla stessa rete di casa.
+```bash
+touch ~/.config/pcpad/wifi
+systemctl --user restart pcpad
+./build.sh && adb install -r build/PCPad.apk   # con il cavo, una volta sola
+```
+Poi stacca il cavo: l'app passa da sola al Wi-Fi (in alto compare «Wi-Fi»). Il collegamento è cifrato e l'app accetta solo il certificato del tuo PC. Il server apre la porta 6091 agli indirizzi di rete locale. Dai al PC un IP fisso: se cambia, ricompila l'app. Per scegliere gli indirizzi scrivili nel file `~/.config/pcpad/wifi`, uno per riga. Per spegnere: cancella il file e riavvia il servizio.
+
 ## Se qualcosa non va
 | Problema | Soluzione |
 |---|---|

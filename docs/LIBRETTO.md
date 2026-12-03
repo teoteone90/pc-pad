@@ -106,9 +106,12 @@ Si possono creare fino a 60 pulsanti.
 - **Appunti del PC**: scrivi un testo e **Invia agli appunti** lo mette negli appunti del PC; **Leggi appunti del PC** porta sul tablet ciò che hai copiato sul PC (primi 4000 caratteri); **Incolla sul PC** preme Ctrl + V.
 - **Preferenze**: vibrazione, scorrimento naturale (il contenuto segue le dita) e velocità del puntatore.
 
+### Terminale
+La pagina **Terminale** apre sul PC un terminale con la CLI scelta (Claude Code, Codex, Gemini, Hermes e le altre installate) e offre i tasti per rispondere: frecce, Invio, Esc, numeri, Ctrl+C. Per scrivere usa la tastiera della pagina Touchpad. Per l'uso senza cavo vedi [Installazione](INSTALLAZIONE.md#uso-senza-cavo-wi-fi).
+
 # 5. Sicurezza: cosa può e cosa non può fare
 
-- Il server ascolta **solo sul PC stesso** (`127.0.0.1`) e il tablet lo raggiunge attraverso il cavo USB. Ogni richiesta porta una chiave segreta che sta solo nell'app e in `~/.config/pcpad/token`.
+- Di norma il server ascolta **solo sul PC stesso** (`127.0.0.1`) e il tablet lo raggiunge attraverso il cavo USB. Se attivi il Wi-Fi apre anche la porta 6091 alla rete locale, cifrata (TLS). Ogni richiesta porta una chiave segreta che sta solo nell'app e in `~/.config/pcpad/token`.
 - Esegue **solo azioni di un elenco chiuso**: tasti, testo, app installate, indirizzi web, volume, finestre, blocco/spegnimento schermo, screenshot, appunti. **Non esegue comandi liberi.**
 - **Spegni, Riavvia ed Esci non esistono**, volutamente: il PC fa anche da server dei dischi per altri computer di casa.
 - Se perdi l'app o cambi tablet, rigenerare la chiave è semplice: cancella `~/.config/pcpad/token`, riavvia il servizio e ricompila l'app.

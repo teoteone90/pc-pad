@@ -160,3 +160,32 @@ def test_layout_roundtrip(live):
 def test_apps_list(live):
     code, r = call(live, "GET", "/api/apps")
     assert code == 200 and all({"id", "name"} <= set(a) for a in r["apps"])
+
+
+def test_cli_solo_elenco_chiuso():
+    assert S.validate_action({"type": "cli", "id": "claude", "cmd": "rm"}) == {"type": "cli", "id": "claude"}
+    for bad in ("rm", "claude; ls", None):
+        with pytest.raises(ValueError):
+            S.validate_action({"type": "cli", "id": bad})
+
+
+def test_wifi_tls(tmp_path, monkeypatch):
+    import ssl, threading
+    monkeypatch.setattr(S, "CONF_DIR", tmp_path)
+    monkeypatch.setattr(S, "TOKEN", "segreto")
+    crt, key = S.ensure_cert()
+    assert key.stat().st_mode & 0o077 == 0
+    srv = S.TLSServer(("127.0.0.1", 0), S.Handler, crt, key)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"https://127.0.0.1:{srv.server_port}/api/ping"
+    ctx = ssl.create_default_context(cafile=str(crt))
+    ctx.check_hostname = False
+    try:
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(url, context=ctx, timeout=5)
+        assert e.value.code == 401
+        req = urllib.request.Request(url, headers={"Authorization": "Bearer segreto"})
+        assert urllib.request.urlopen(req, context=ctx, timeout=5).status == 200
+    finally:
+        srv.shutdown()
+        srv.server_close()

@@ -37,7 +37,7 @@ function say(text, err) {
   const m = $("#msg"); m.textContent = text; m.className = "msg" + (err ? " err" : ""); msgActive = true;
   clearTimeout(msgTimer); msgTimer = setTimeout(() => { msgActive = false; m.textContent = contextLine(); m.className = "msg"; }, 2800);
 }
-function contextLine() { return S.online ? (S.state && S.state.active_window ? "In primo piano: " + S.state.active_window : "Pronto") : "PC non raggiunto"; }
+function contextLine() { const via = hasBridge && Pad.via && Pad.via() === "Wi-Fi" ? "Wi-Fi · " : ""; return S.online ? via + (S.state && S.state.active_window ? "In primo piano: " + S.state.active_window : "Pronto") : "PC non raggiunto"; }
 function drawLcd() {
   const st = S.state || {};
   const m = (k, v, hot) => h("span", { class: "meter" + (hot ? " hot" : "") }, k + " ", h("b", { text: v == null ? "--" : v + (k === "T" ? "°" : "%") }));
@@ -91,7 +91,7 @@ window.__back = () => { if (S.closeDlg) { S.closeDlg(); return true; } if (S.pag
 window.__visible = v => { S.visible = v; if (v) poll(); };
 
 /* ---------- navigazione */
-const MODES = [["media", "🎚️", "Multimedia"], ["touch", "🖱️", "Touchpad"], ["keys", "⌘", "Scorciatoie"], ["apps", "🚀", "App"], ["wins", "🪟", "Finestre"], ["mine", "⭐", "Il mio pad"], ["sys", "⚙️", "Sistema"]];
+const MODES = [["media", "🎚️", "Multimedia"], ["touch", "🖱️", "Touchpad"], ["keys", "⌘", "Scorciatoie"], ["apps", "🚀", "App"], ["term", "💻", "Terminale"], ["wins", "🪟", "Finestre"], ["mine", "⭐", "Il mio pad"], ["sys", "⚙️", "Sistema"]];
 function buildShell() {
   const rail = $("#rail");
   rail.append(h("div", { class: "logo" }, h("i", { id: "led" }), "PC Pad"));
@@ -254,6 +254,25 @@ async function pageApps(root) {
   if (!S.apps) { const r = await api("GET", "/api/apps"); if (r.code === 200) { S.apps = r.json.apps; if (S.page === "apps") draw(); } }
 }
 
+/* ---------- pagina: terminale e CLI */
+function pageTerm(root) {
+  const grid = h("div", { class: "grid scroll", style: "grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));flex:1;align-content:start" }, h("div", { class: "empty", text: "Cerco le CLI sul PC…" }));
+  const k = (label, combo) => pad({ label, cls: "sm", onTap: () => key(combo, label) });
+  root.append(h("div", { class: "col grow" }, h("div", { class: "sec", text: "Apri sul PC" }), grid),
+    h("div", { class: "col", style: "width:17rem" }, h("div", { class: "sec", text: "Tasti per il terminale" }),
+      h("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
+        k("↑", "Up"), k("↓", "Down"), k("Invio", "Return"), k("Esc", "Escape"), k("1", "1"), k("2", "2"), k("3", "3"), k("Tab", "Tab"),
+        k("Maiusc+Tab", "shift+Tab"), k("Ctrl+C", "ctrl+c"), k("Incolla", "ctrl+shift+v"), k("Copia", "ctrl+shift+c")),
+      pad({ icon: "⌨️", label: "Scrivi (touchpad)", cls: "sm wide", onTap: () => go("touch") })));
+  let alive = true;
+  async function load() {
+    const r = await api("GET", "/api/cli"); if (!alive) return;
+    if (r.code !== 200) { setTimeout(() => alive && load(), 2000); return; }
+    grid.replaceChildren(...r.json.cli.map(c => pad({ icon: c.icon, label: c.name, onTap: () => act({ type: "cli", id: c.id }, "Apro " + c.name) })));
+  }
+  load(); S.cleanup = () => { alive = false; };
+}
+
 /* ---------- pagina: finestre */
 function pageWins(root) {
   const wl = h("div", { class: "wlist scroll grow" }), ws = h("div", { class: "grid", style: "grid-template-columns:repeat(4,1fr)" });
@@ -286,7 +305,7 @@ const COLORS = ["ink", "orange", "blue", "green", "red", "violet"], COLOR_HEX = 
 const NAMED = ["Return", "Escape", "Tab", "BackSpace", "Delete", "Up", "Down", "Left", "Right", "Home", "End", "Page_Up", "Page_Down", "space", "Print", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"];
 const MEDIA = [["play_pause", "Play / Pausa"], ["next", "Traccia successiva"], ["prev", "Traccia precedente"], ["stop", "Stop"]];
 async function savePads() { const r = await api("PUT", "/api/layout", { pads: S.pads }); if (r.code === 200) say("✓ Salvato"); else say((r.json && r.json.error) || "Salvataggio non riuscito", true); return r.code === 200; }
-function describe(a) { return a.type === "key" ? a.combo : ({ type: "Scrive testo", launch: "Apre un'app", url: "Apre un sito", media: "Multimedia" })[a.type] || ""; }
+function describe(a) { return a.type === "key" ? a.combo : ({ type: "Scrive testo", launch: "Apre un'app", cli: "Apre una CLI", url: "Apre un sito", media: "Multimedia" })[a.type] || ""; }
 async function pageMine(root) {
   const grid = h("div", { class: "grid scroll", style: "grid-template-columns:repeat(auto-fill,minmax(12.5rem,1fr));flex:1;align-content:start" });
   const editBtn = h("button", { class: "btn", text: "Modifica pulsanti", onclick: () => { S.edit = !S.edit; editBtn.textContent = S.edit ? "Fine modifica" : "Modifica pulsanti"; editBtn.className = "btn" + (S.edit ? " pri" : ""); draw(); } });
@@ -368,7 +387,7 @@ function pageSys(root) {
   S.refresh(); S.cleanup = () => { S.refresh = null; };
 }
 
-const PAGES = { media: pageMedia, touch: pageTouch, keys: pageKeys, apps: pageApps, wins: pageWins, mine: pageMine, sys: pageSys };
+const PAGES = { media: pageMedia, touch: pageTouch, keys: pageKeys, apps: pageApps, term: pageTerm, wins: pageWins, mine: pageMine, sys: pageSys };
 
 /* ---------- ciclo di aggiornamento */
 let polling = false;

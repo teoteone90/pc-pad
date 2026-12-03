@@ -2,15 +2,19 @@
 """PC Pad — server sul PC che esegue i comandi inviati dal tablet.
 
 Solo libreria standard + python3-xlib. Ascolta su 127.0.0.1 (il tablet lo
-raggiunge con `adb reverse`). Nessuna shell, nessun comando libero: ogni
+raggiunge con `adb reverse`) e, solo se esiste il file CONF_DIR/wifi, anche in
+rete locale con TLS. Nessun comando libero: ogni
 azione passa da `validate_action`, che accetta solo un elenco chiuso.
 """
 import hmac
+import ipaddress
 import json
 import os
 import re
 import secrets
+import shlex
 import shutil
+import ssl
 import subprocess
 import sys
 import threading
@@ -18,7 +22,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.0"
+VERSION = "1.1"
 PORT = int(os.environ.get("PCPAD_PORT", "6090"))
 CONF_DIR = Path(os.environ.get("PCPAD_CONF", Path.home() / ".config" / "pcpad"))
 SHOT_DIR = Path(os.environ.get("PCPAD_SHOTS", Path.home() / "Immagini" / "Pad"))
@@ -85,6 +89,58 @@ WINDOW_OPS = {"maximize", "minimize", "close", "next", "prev", "show_desktop"}
 SYSTEM_OPS = {"lock", "screen_off", "screenshot"}
 VOLUME_OPS = {"mute", "mic_mute"}
 
+# CLI avviabili dal tablet: elenco chiuso (id, nome, icona, programma, comando).
+CLIS = [
+    ("claude", "Claude Code", "🟠", "claude", "command claude"),
+    ("codex", "Codex", "🟢", "codex", "codex"),
+    ("antigravity", "Antigravity", "🚀", "agy", "agy"),
+    ("gemini", "Gemini", "🔷", "gemini", "gemini"),
+    ("copilot", "Copilot", "🧑‍✈️", "copilot", "copilot"),
+    ("hermes", "Hermes", "🪽", "hermes", "hermes"),
+    ("openclaw", "OpenClaw", "🦞", "openclaw", "openclaw tui"),
+    ("openclaude", "OpenClaude", "🔓", "openclaude", "openclaude"),
+    ("opencode", "OpenCode", "📟", "opencode", "opencode"),
+    ("aider", "Aider", "🛠️", "aider", "aider"),
+    ("goose", "Goose", "🪿", "goose", "goose session"),
+    ("qwen", "Qwen Code", "🐉", "qwen", "qwen"),
+    ("llm", "LLM chat", "💬", "llm", "llm chat"),
+    ("ollama", "Ollama", "🦙", "ollama", "ollama list"),
+    ("chats", "Le mie chat", "🗂️", "chat-unificate", "chat-unificate"),
+    ("shell", "Terminale", "⌨️", "sh", ""),
+]
+CLI_DIRS = [Path.home() / ".local/bin", Path.home() / ".npm-global/bin", Path.home() / ".opencode/bin",
+            Path.home() / ".cargo/bin", Path("/usr/local/bin")]
+
+
+def cli_path():
+    return os.pathsep.join([str(d) for d in CLI_DIRS] + [os.environ.get("PATH", os.defpath)])
+
+
+def cli_list():
+    out = []
+    for i, n, ic, prog, _ in CLIS:
+        found = shutil.which(prog, path=cli_path())
+        # /usr/bin/copilot di Kali è solo un installatore, non la CLI
+        if found and not (i == "copilot" and found == "/usr/bin/copilot"):
+            out.append({"id": i, "name": n, "icon": ic})
+    return out
+
+
+def terminal_command(cmd):
+    """Riga di comando che apre un terminale; finita la CLI resta la shell."""
+    shell = os.environ.get("SHELL") or "/bin/bash"
+    inner = [shell]
+    if cmd:
+        inner += ["-ic", f"{cmd}; exec {shlex.quote(shell)}"]
+    if shutil.which("wezterm", path=cli_path()):
+        term = ["wezterm", "start", "--always-new-process", "--cwd", str(Path.home()), "--", *inner]
+    else:
+        term = ["x-terminal-emulator", "-e", *inner]
+    # in uno scope a parte: riavviare il servizio non chiude i terminali aperti
+    if shutil.which("systemd-run"):
+        term = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", *term]
+    return term
+
 
 def validate_action(a):
     """Restituisce l'azione normalizzata o solleva ValueError."""
@@ -106,6 +162,10 @@ def validate_action(a):
         if not isinstance(i, str) or not re.fullmatch(r"[A-Za-z0-9._+-]{1,120}", i):
             raise ValueError("app non valida")
         return {"type": t, "id": i}
+    if t == "cli":
+        if a.get("id") not in {c[0] for c in CLIS}:
+            raise ValueError("CLI sconosciuta")
+        return {"type": t, "id": a["id"]}
     if t == "url":
         u = a.get("url")
         if not isinstance(u, str) or not re.fullmatch(r"https?://[^\s'\"<>`\\]{3,500}", u):
@@ -423,6 +483,14 @@ def execute(a):
         if a["id"] not in ids:
             raise LookupError("app non installata")
         spawn(["gtk-launch", a["id"]])
+    elif t == "cli":
+        if a["id"] not in {c["id"] for c in cli_list()}:
+            raise LookupError("CLI non installata")
+        e = env()
+        e["PATH"] = cli_path()
+        subprocess.Popen(terminal_command(next(c[4] for c in CLIS if c[0] == a["id"])), env=e, cwd=Path.home(),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
     elif t == "url":
         spawn(["xdg-open", a["url"]])
     elif t == "volume":
@@ -538,6 +606,7 @@ _last_action = [0.0]
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 20
     server_version = "PCPad/" + VERSION
 
     def log_message(self, fmt, *args):
@@ -579,6 +648,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, "version": VERSION})
             elif path == "/api/state":
                 self._send(200, get_state())
+            elif path == "/api/cli":
+                self._send(200, {"cli": cli_list()})
             elif path == "/api/apps":
                 self._send(200, {"apps": app_index()})
             elif path == "/api/windows":
@@ -635,6 +706,43 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"error": f"errore interno: {type(e).__name__}"})
 
 
+# ---------------------------------------------------------------- Wi-Fi (TLS)
+WIFI_PORT = int(os.environ.get("PCPAD_WIFI_PORT", "6091"))
+
+
+def ensure_cert():
+    """Certificato autofirmato: l'app ne controlla l'impronta."""
+    crt, key = CONF_DIR / "wifi.crt", CONF_DIR / "wifi.key"
+    if not crt.exists() or not key.exists():
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650",
+                        "-subj", "/CN=PC Pad", "-keyout", str(key), "-out", str(crt)],
+                       check=True, capture_output=True)
+        os.chmod(key, 0o600)
+    return crt, key
+
+
+class TLSServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, addr, handler, crt, key):
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.ctx.load_cert_chain(crt, key)
+        super().__init__(addr, handler)
+
+    def get_request(self):
+        sock, addr = self.socket.accept()
+        sock.settimeout(Handler.timeout)
+        # l'handshake avviene nel thread della richiesta: un client lento non blocca gli altri
+        return self.ctx.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), addr
+
+    def verify_request(self, request, client_address):
+        return ipaddress.ip_address(client_address[0]).is_private  # solo rete di casa
+
+    def handle_error(self, request, client_address):
+        pass
+
+
 def adb_reverse_loop():
     while True:
         rc, out = run(["adb", "devices"], 5)
@@ -648,26 +756,23 @@ def adb_reverse_loop():
 def main():
     global TOKEN
     TOKEN = load_token()
-    addrs = ["127.0.0.1"]
-    lan = os.environ.get("PCPAD_LAN")
-    if lan:
-        addrs.append(lan)
-    servers = []
-    for a in addrs:
+    try:
+        local = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError as e:
+        sys.exit(f"bind 127.0.0.1:{PORT} non riuscito: {e}")
+    local.daemon_threads = True
+    where = f"127.0.0.1:{PORT}"
+    if (CONF_DIR / "wifi").exists():
         try:
-            servers.append(ThreadingHTTPServer((a, PORT), Handler))
-        except OSError as e:
-            print(f"bind {a}:{PORT} non riuscito: {e}", file=sys.stderr)
-    if not servers:
-        sys.exit(1)
-    for s in servers[1:]:
-        s.daemon_threads = True
-        threading.Thread(target=s.serve_forever, daemon=True).start()
-    servers[0].daemon_threads = True
+            wifi = TLSServer(("0.0.0.0", WIFI_PORT), Handler, *ensure_cert())
+            threading.Thread(target=wifi.serve_forever, daemon=True).start()
+            where += f" e rete locale (TLS) porta {WIFI_PORT}"
+        except (OSError, subprocess.CalledProcessError) as e:
+            print(f"Wi-Fi non attivato: {e}", file=sys.stderr)
     if not os.environ.get("PCPAD_NO_ADB"):
         threading.Thread(target=adb_reverse_loop, daemon=True).start()
-    print(f"PC Pad {VERSION} in ascolto su {', '.join(addrs)}:{PORT}", flush=True)
-    servers[0].serve_forever()
+    print(f"PC Pad {VERSION} in ascolto su {where}", flush=True)
+    local.serve_forever()
 
 
 if __name__ == "__main__":

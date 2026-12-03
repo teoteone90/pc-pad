@@ -13,8 +13,15 @@ if [ ! -f "$CONF/signing.keystore" ]; then
 fi
 rm -rf $B; mkdir -p $B/classes $B/assets
 cp -r app/assets/. $B/assets/; cp "$CONF/token" $B/assets/token.txt
+if [ -f "$CONF/wifi" ]; then
+  [ -f "$CONF/wifi.crt" ] || { echo "Riavvia il server (systemctl --user restart pcpad) per creare il certificato Wi-Fi"; exit 1; }
+  # indirizzi del PC: quelli scritti in $CONF/wifi, altrimenti gli IPv4 privati attuali
+  HOSTS=$(grep -E '^[A-Za-z0-9.-]+$' "$CONF/wifi" || ip -4 -o addr show scope global | awk '$2 !~ /^(docker|lxc|br-|veth|virbr|tun|wg|tailscale|waydroid)/ {sub(/\/.*/,"",$4); print $4}')
+  { openssl x509 -in "$CONF/wifi.crt" -outform DER | sha256sum | cut -d' ' -f1
+    for h in $HOSTS; do echo "$h:6091"; done; } > $B/assets/wifi.txt
+fi
 $BT/aapt2 compile --dir app/res -o $B/res.zip
-$BT/aapt2 link -o $B/base.apk --manifest app/AndroidManifest.xml -I $JAR -A $B/assets $B/res.zip --version-code 1 --version-name 1.0
+$BT/aapt2 link -o $B/base.apk --manifest app/AndroidManifest.xml -I $JAR -A $B/assets $B/res.zip --version-code 2 --version-name 1.1
 javac --release 8 -Xlint:-options -cp $JAR -d $B/classes $(find app/src -name '*.java')
 $BT/d8 --lib $JAR --min-api 23 --output $B $(find $B/classes -name '*.class')
 (cd $B && zip -q -j base.apk classes.dex)

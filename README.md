@@ -1,12 +1,12 @@
 # PC Pad
 
-Trasforma un tablet Android (provato su Lenovo TB-X306X) in un **pad di controllo USB** per un PC Linux/X11 (XFCE): volume e multimedia, touchpad e tastiera, scorciatoie, avvio app, gestione finestre, pulsanti personalizzabili, appunti e screenshot.
+Trasforma un tablet Android (provato su Lenovo TB-X306X) in un **pad di controllo USB o Wi-Fi** per un PC Linux/X11 (XFCE): volume e multimedia, touchpad e tastiera, scorciatoie, avvio app, gestione finestre, CLI nel terminale (anche via Wi-Fi cifrato), pulsanti personalizzabili, appunti e screenshot.
 
 ![Multimedia](docs/img/multimedia.png)
 
 - **App Android** (`app/`): WebView a schermo intero con l'interfaccia dentro l'APK e un ponte Java verso il PC. Nessuna libreria esterna, nessun permesso oltre a INTERNET e VIBRATE.
-- **Server PC** (`server/pcpad_server.py`): Python (libreria standard + `python3-xlib`), ascolta solo su `127.0.0.1:6090`; il tablet lo raggiunge con `adb reverse` via cavo USB.
-- **Sicurezza**: token casuale per ogni richiesta, azioni da elenco chiuso (nessuna shell), URL solo http/https, app solo da `.desktop` installati. Nessuna azione di spegnimento/riavvio.
+- **Server PC** (`server/pcpad_server.py`): Python (libreria standard + `python3-xlib`), ascolta su `127.0.0.1:6090`, raggiunto dal tablet con `adb reverse` via cavo USB; il [Wi-Fi](docs/INSTALLAZIONE.md#uso-senza-cavo-wi-fi) è facoltativo (TLS, porta 6091).
+- **Sicurezza**: token casuale per ogni richiesta, azioni da elenco chiuso (nessun comando libero; si possono però aprire terminali e CLI di un elenco fisso, e scriverci come con una tastiera), URL solo http/https, app solo da `.desktop` installati. Nessuna azione di spegnimento/riavvio.
 
 Istruzioni per l'uso: [docs/LIBRETTO.md](docs/LIBRETTO.md) (PDF: [docs/LIBRETTO.pdf](docs/LIBRETTO.pdf)).
 
