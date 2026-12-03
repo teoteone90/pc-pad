@@ -23,7 +23,7 @@ Il token si genera al primo avvio del server in `~/.config/pcpad/token` e `build
 
 ## Test
 ```bash
-python3 -m pytest tests -q               # 70 test; l'integrazione usa Xvfb (:97)
+python3 -m pytest tests -q               # 72 test; l'integrazione usa Xvfb (:97)
 ```
 
 ## Licenza

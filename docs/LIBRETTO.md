@@ -6,7 +6,7 @@ lang: it
 
 # 1. Che cos'è
 
-**PC Pad** trasforma il tablet in un pannello di controllo per il PC Kali (iMac): volume e musica, touchpad e tastiera, scorciatoie, avvio di app, gestione delle finestre e pulsanti tutti tuoi. Il tablet resta collegato al PC con il cavo USB: nessuna rete Wi-Fi, nessun account, nessun dato fuori dal cavo.
+**PC Pad** trasforma il tablet in un pannello di controllo per il PC Kali (iMac): volume e musica, touchpad e tastiera, scorciatoie, avvio di app, gestione delle finestre e pulsanti tutti tuoi. Il tablet si collega al PC con il cavo USB oppure, se lo attivi, tramite il Wi-Fi di casa cifrato: nessun account e nessun servizio esterno.
 
 Funziona così: l'app sul tablet mostra i pulsanti e li invia al **server PC Pad**, un piccolo programma che gira sul PC (servizio `pcpad`) ed esegue solo azioni da un elenco chiuso e controllato.
 
@@ -18,7 +18,7 @@ Funziona così: l'app sul tablet mostra i pulsanti e li invia al **server PC Pad
 - Il cavo USB tra tablet e PC, con **debug USB** attivo sul tablet e autorizzato.
 - Il servizio sul PC acceso (parte da solo all'accesso). Per controllarlo: `systemctl --user status pcpad`.
 
-Non serve altro. Il tablet non deve essere sulla stessa rete del PC.
+Non serve altro. Con il cavo, il tablet non deve essere sulla stessa rete del PC.
 
 # 3. Primo avvio
 
@@ -29,7 +29,7 @@ Non serve altro. Il tablet non deve essere sulla stessa rete del PC.
 
 Se compare «PC non raggiunto», vedi il capitolo *Problemi frequenti*.
 
-# 4. Le sette pagine
+# 4. Le otto pagine
 
 Le pagine si scelgono dalla colonna a sinistra. Ogni pulsante vibra leggermente al tocco (si può spegnere in *Sistema*).
 
@@ -72,13 +72,19 @@ Circa quaranta combinazioni pronte, a gruppi: **Modifica** (copia, incolla, tagl
 
 Elenco delle app installate sul PC. In alto: il campo **Cerca** (scrivi per filtrare) e tre filtri: **App** (quelle di uso comune, con le preferite per prime), **Impostazioni** e **Strumenti Kali**. Tocca un'app per avviarla sul PC.
 
-## 4.5 Finestre
+## 4.5 Terminale
+
+![Terminale](img/terminale.png)
+
+La pagina **Terminale** apre sul PC un terminale con la CLI scelta (Claude Code, Codex, Gemini, Hermes e le altre installate) e offre i tasti per rispondere: frecce, Invio, Esc, numeri, Ctrl+C. Per scrivere usa la tastiera della pagina Touchpad. Per l'uso senza cavo vedi [Installazione](INSTALLAZIONE.md#uso-senza-cavo-wi-fi).
+
+## 4.6 Finestre
 
 - A sinistra, le **finestre aperte**: tocca il titolo per portarla in primo piano; tocca ✕ per chiuderla (chiede conferma).
 - A destra, i comandi per la **finestra attiva**: Ingrandisci, Riduci, Cambia, Chiudi, e **Mostra / nascondi desktop**.
 - Sotto, i **desktop virtuali**: tocca il numero per passare a quel desktop (la spia indica quello attuale).
 
-## 4.6 Il mio pad
+## 4.7 Il mio pad
 
 ![](img/mio-pad.png)
 
@@ -97,7 +103,7 @@ Qui crei i **tuoi pulsanti**. Sono salvati sul PC e restano anche se reinstalli 
 
 Si possono creare fino a 60 pulsanti.
 
-## 4.7 Sistema
+## 4.8 Sistema
 
 ![](img/sistema.png)
 
@@ -105,9 +111,6 @@ Si possono creare fino a 60 pulsanti.
 - **Blocca schermo** (chiede conferma), **Spegni schermo**, **Schermata** (salva una PNG in `~/Immagini/Pad`).
 - **Appunti del PC**: scrivi un testo e **Invia agli appunti** lo mette negli appunti del PC; **Leggi appunti del PC** porta sul tablet ciò che hai copiato sul PC (primi 4000 caratteri); **Incolla sul PC** preme Ctrl + V.
 - **Preferenze**: vibrazione, scorrimento naturale (il contenuto segue le dita) e velocità del puntatore.
-
-### Terminale
-La pagina **Terminale** apre sul PC un terminale con la CLI scelta (Claude Code, Codex, Gemini, Hermes e le altre installate) e offre i tasti per rispondere: frecce, Invio, Esc, numeri, Ctrl+C. Per scrivere usa la tastiera della pagina Touchpad. Per l'uso senza cavo vedi [Installazione](INSTALLAZIONE.md#uso-senza-cavo-wi-fi).
 
 # 5. Sicurezza: cosa può e cosa non può fare
 
@@ -135,5 +138,5 @@ Il progetto sta in `~/Progetti-locali/pc-pad` (e su GitHub).
 - `server/pcpad_server.py`: il server (solo libreria standard Python + `python3-xlib`).
 - `app/`: app Android (WebView + ponte Java) e interfaccia in `app/assets`.
 - `./build.sh` compila e firma `build/PCPad.apk`; `adb install -r build/PCPad.apk` lo installa.
-- `python3 -m pytest tests -q` esegue i test (70, anche su display virtuale).
+- `python3 -m pytest tests -q` esegue i test (72, anche su display virtuale).
 - Il servizio utente è `~/.config/systemd/user/pcpad.service`.
